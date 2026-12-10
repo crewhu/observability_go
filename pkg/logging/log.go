@@ -100,6 +100,14 @@ func Error(ctx context.Context, msg string, opts ...any) {
 }
 
 func printf(ctx context.Context, app string, level LogLevel, t Tags, msg string, v ...any) {
+	// The level configured via ConfigureLogger/SetLoggingLevel is the single
+	// source of truth for both sinks: a record below it is dropped before it
+	// reaches stdout *or* the OTel collector. Previously only the slog handler
+	// filtered, so DEBUG records were always exported to the collector.
+	if !logger.Enabled(ctx, slog.Level(level)) {
+		return
+	}
+
 	// t holds only call-site Tags (logging.Info(ctx, msg, logging.Tags{...})).
 	// GetLoggerFromContext merges it with the ctx tags itself and applies the
 	// result in one With() call — see its doc comment for why a second,
