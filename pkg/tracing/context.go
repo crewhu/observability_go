@@ -31,8 +31,6 @@ func GetSpanContext(ctx context.Context) context.Context {
 	traceID := getTraceID(ctx)
 	spanID := getSpanID(ctx)
 
-	logging.Debug(ctx, "processing trace context", logging.Tags{"traceID": traceID.String(), "spanID": spanID.String()})
-
 	spanContext := trace.NewSpanContext(trace.SpanContextConfig{
 		TraceID: traceID,
 		SpanID:  spanID,

@@ -237,3 +237,60 @@ func TestErrDoesNotDuplicateCollidingCtxErrorTag(t *testing.T) {
 		t.Fatalf("Err's hardcoded error=true tag should win, got error=%v", entry["error"])
 	}
 }
+
+// TestLogBelowConfiguredLevelIsNotExportedToOtel guards against DEBUG records
+// reaching the collector when the logger is configured for INFO: the level
+// filter used to apply only to the stdout handler.
+func TestLogBelowConfiguredLevelIsNotExportedToOtel(t *testing.T) {
+	prevLogger := logger
+	prevOtel := otelLogger
+	defer func() {
+		logger = prevLogger
+		otelLogger = prevOtel
+	}()
+
+	buf := &syncBuffer{}
+	ConfigureLoggerWithWriter(buf, LogLevelInfo)
+	rec := &recordingOtelLogger{}
+	otelLogger = rec
+
+	ctx := context.Background()
+	Debug(ctx, "noisy")
+	Info(ctx, "kept")
+
+	if lines := buf.Lines(); len(lines) != 1 {
+		t.Fatalf("want 1 stdout line, got %d: %v", len(lines), lines)
+	}
+
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	if len(rec.records) != 1 {
+		t.Fatalf("want 1 otel record, got %d", len(rec.records))
+	}
+	if got := rec.records[0].Body().AsString(); got != "kept" {
+		t.Fatalf("got otel body %q, want %q", got, "kept")
+	}
+}
+
+// TestLogAtConfiguredDebugLevelIsExportedToOtel makes sure DEBUG still flows
+// to the collector when a service opts in with SetLoggingLevel(LogLevelDebug).
+func TestLogAtConfiguredDebugLevelIsExportedToOtel(t *testing.T) {
+	prevLogger := logger
+	prevOtel := otelLogger
+	defer func() {
+		logger = prevLogger
+		otelLogger = prevOtel
+	}()
+
+	ConfigureLoggerWithWriter(&syncBuffer{}, LogLevelDebug)
+	rec := &recordingOtelLogger{}
+	otelLogger = rec
+
+	Debug(context.Background(), "wanted")
+
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	if len(rec.records) != 1 {
+		t.Fatalf("want 1 otel record, got %d", len(rec.records))
+	}
+}
